@@ -8,13 +8,13 @@ from app.schemas import (
     BatchAnalyzeRequest,
     BatchAnalyzeResponse,
 )
-
+from dotenv import load_dotenv
 from app.repository.parser import parse_repository_zip
 from app.similarity.repository import compare_repositories
 
 import judge0
 
-
+load_dotenv()
 app = FastAPI(
     title="HackGuard Plagiarism Engine",
     description="Code similarity analysis API",
