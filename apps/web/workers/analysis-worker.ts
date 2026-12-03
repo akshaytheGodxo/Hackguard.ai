@@ -1,3 +1,4 @@
+import "dotenv/config"
 import { Worker } from "bullmq";
 import { connection } from "@/lib/queue/connection";
 import type { AnalysisJob } from "../lib/queue/analysis-queue";
@@ -5,7 +6,6 @@ import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { readFile } from "fs/promises";
 import { resolve, sep, basename } from "path";
-
 const API_URL = (
     process.env.PLAGIARISM_ENGINE_URL || "http://127.0.0.1:8000"
 ).replace(/\/$/, "");
@@ -203,29 +203,49 @@ worker.on("completed", (job) => {
 });
 
 worker.on("failed", async (job, error) => {
-    console.error(`Job ${job?.id} failed:`, error.message);
+    console.error("Original analysis failure:", error);
 
     if (!job) return;
 
     const maxAttempts = job.opts.attempts ?? 1;
 
-    // Only mark FAILED after all retry attempts are exhausted.
+    console.log("Job ID:", job.id);
+    console.log("Hackathon ID:", job.data.hackathonId);
+    console.log("Attempts made:", job.attemptsMade);
+    console.log("Max attempts:", maxAttempts);
+
     if (job.attemptsMade >= maxAttempts) {
         try {
-            await prisma.hackathon.update({
-                where: { id: job.data.hackathonId },
-                data: {
-                    analysisStatus: "FAILED",
+            const hackathon = await prisma.hackathon.findUnique({
+                where: {
+                    id: job.data.hackathonId,
+                },
+                select: {
+                    id: true,
+                    name: true,
+                    analysisStatus: true,
                 },
             });
+
+            console.log("Hackathon found by worker:", hackathon);
+
+            const result = await prisma.hackathon.updateMany({
+                where: {
+                    id: job.data.hackathonId,
+                },
+                data: {
+                    analysisStatus: "FAILED",
+                    analysisCompletedAt: new Date(),
+                },
+            });
+
+            console.log("Failure status update:", result);
         } catch (updateError) {
-            console.error(
-                "Could not update hackathon failure status:",
-                updateError
-            );
+            console.error("Failure status update error:", updateError);
         }
     }
 });
+
 
 worker.on("error", (error) => {
     console.error("Worker error:", error);

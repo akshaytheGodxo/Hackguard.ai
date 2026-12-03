@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "worker:analysis": "tsx workers/analysis-worker.ts",
-    "scheduler:hackathons": "tsx workers/hackathon-scheduler.ts"
+    "scheduler:hackathons": "tsx workers/hackathon-scheduler.ts",
+    "analysis:rerun": "tsx scripts/rerun-analysis.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",
