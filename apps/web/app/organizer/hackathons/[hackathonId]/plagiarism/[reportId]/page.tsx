@@ -7,7 +7,9 @@ import {
   FileCode2,
   GitCompareArrows,
   ShieldAlert,
+  Sparkles,
 } from "lucide-react"
+import type { Prisma } from "@prisma/client"
 import { DashboardHeader } from "@/components/dashboard/dashboard-header"
 import { ROLE_HOME } from "@/lib/auth/roles"
 import { getSession } from "@/lib/auth/session"
@@ -34,6 +36,61 @@ function riskStyle(risk: ReturnType<typeof getRepositoryRiskLevel>) {
       return "border-emerald-500/35 bg-emerald-500/10 text-emerald-400"
     default:
       return "border-[var(--hg-border)] bg-[var(--hg-bg)] text-[var(--hg-muted)]"
+  }
+}
+
+type AIExplanationContent = {
+  summary: string
+  keyFindings: string[]
+  riskExplanation: string
+  recommendations: string[]
+  disclaimer: string
+}
+
+function isJsonObject(value: Prisma.JsonValue | undefined): value is Prisma.JsonObject {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+}
+
+function parseAIExplanation(value: Prisma.JsonValue | null): {
+  explanation: AIExplanationContent | null
+  error: string | null
+} {
+  if (value === null || !isJsonObject(value)) {
+    return { explanation: null, error: null }
+  }
+
+  const source = isJsonObject(value.ai_explanation) ? value.ai_explanation : value
+  const explanation: AIExplanationContent = {
+    summary: typeof source.summary === "string" ? source.summary : "",
+    keyFindings: Array.isArray(source.key_findings)
+      ? source.key_findings.filter(
+          (finding): finding is string =>
+            typeof finding === "string" && finding.trim().length > 0,
+        )
+      : [],
+    riskExplanation:
+      typeof source.risk_explanation === "string" ? source.risk_explanation : "",
+    recommendations: Array.isArray(source.recommendations)
+      ? source.recommendations.filter(
+          (recommendation): recommendation is string =>
+            typeof recommendation === "string" && recommendation.trim().length > 0,
+        )
+      : [],
+    disclaimer: typeof source.disclaimer === "string" ? source.disclaimer : "",
+  }
+  const hasContent =
+    explanation.summary.length > 0 ||
+    explanation.keyFindings.length > 0 ||
+    explanation.riskExplanation.length > 0 ||
+    explanation.recommendations.length > 0 ||
+    explanation.disclaimer.length > 0
+
+  return {
+    explanation: hasContent ? explanation : null,
+    error:
+      typeof value.ai_explanation_error === "string" && value.ai_explanation_error.trim()
+        ? value.ai_explanation_error
+        : null,
   }
 }
 
@@ -71,6 +128,7 @@ export default async function RepositoryComparisonPage({
   })
   if (!report) notFound()
 
+  const aiExplanationResult = parseAIExplanation(report.aiExplanation)
   const matchedFiles = parseMatchedRepositoryFiles(report.matchedFiles)
   const riskLevel = getRepositoryRiskLevel(report.riskLevel)
   const similarity = Math.min(100, Math.max(0, report.repositorySimilarity * 100))
@@ -206,6 +264,95 @@ export default async function RepositoryComparisonPage({
             )}
           </div>
         </section>
+
+        <section className="mt-5 rounded-xl border border-[var(--hg-border)] bg-[var(--hg-surface)] p-5">
+          <div className="flex items-center gap-2">
+            <Sparkles className="size-4 text-[var(--hg-cyan)]" aria-hidden="true" />
+            <div>
+              <h2 className="text-[14px] font-semibold text-[var(--hg-text)]">AI explanation</h2>
+              <p className="mt-0.5 text-[11px] text-[var(--hg-dim)]">
+                An explanation of the repository similarity analysis.
+              </p>
+            </div>
+          </div>
+
+          {aiExplanationResult.explanation ? (
+            <div className="mt-5 space-y-5">
+              {aiExplanationResult.explanation.summary && (
+                <p className="text-[13px] leading-relaxed text-[var(--hg-text)]">
+                  {aiExplanationResult.explanation.summary}
+                </p>
+              )}
+
+              {aiExplanationResult.explanation.riskExplanation && (
+                <div>
+                  <h3 className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[var(--hg-dim)]">
+                    Risk explanation
+                  </h3>
+                  <p className="mt-2 text-[12px] leading-relaxed text-[var(--hg-muted)]">
+                    {aiExplanationResult.explanation.riskExplanation}
+                  </p>
+                </div>
+              )}
+
+              {(aiExplanationResult.explanation.keyFindings.length > 0 ||
+                aiExplanationResult.explanation.recommendations.length > 0) && (
+                <div className="grid gap-5 md:grid-cols-2">
+                  {aiExplanationResult.explanation.keyFindings.length > 0 && (
+                    <div>
+                      <h3 className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[var(--hg-dim)]">
+                        Key findings
+                      </h3>
+                      <ul className="mt-2 space-y-2">
+                        {aiExplanationResult.explanation.keyFindings.map((finding, index) => (
+                          <li
+                            key={index}
+                            className="flex gap-2 text-[12px] leading-relaxed text-[var(--hg-muted)]"
+                          >
+                            <span className="mt-1.5 size-1 shrink-0 rounded-full bg-[var(--hg-cyan)]" />
+                            {finding}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {aiExplanationResult.explanation.recommendations.length > 0 && (
+                    <div>
+                      <h3 className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[var(--hg-dim)]">
+                        Recommendations
+                      </h3>
+                      <ul className="mt-2 space-y-2">
+                        {aiExplanationResult.explanation.recommendations.map((recommendation, index) => (
+                          <li
+                            key={index}
+                            className="flex gap-2 text-[12px] leading-relaxed text-[var(--hg-muted)]"
+                          >
+                            <span className="mt-1.5 size-1 shrink-0 rounded-full bg-[var(--hg-cyan)]" />
+                            {recommendation}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {aiExplanationResult.explanation.disclaimer && (
+                <p className="border-t border-[var(--hg-border)] pt-4 text-[11px] leading-relaxed text-[var(--hg-dim)]">
+                  {aiExplanationResult.explanation.disclaimer}
+                </p>
+              )}
+            </div>
+          ) : (
+            <p className="mt-4 rounded-lg border border-dashed border-[var(--hg-border)] px-4 py-5 text-[12px] text-[var(--hg-muted)]">
+              {aiExplanationResult.error
+                ? `AI explanation unavailable: ${aiExplanationResult.error}`
+                : "No AI explanation is available for this comparison."}
+            </p>
+          )}
+        </section>
+
         <p className="mt-5 text-[11px] leading-relaxed text-[var(--hg-dim)]">
           Similarity is an indicator for human review, not proof of misconduct. Confirm context before taking action.
         </p>

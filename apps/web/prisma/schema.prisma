@@ -134,6 +134,9 @@ model Hackathon {
   analysisStatus              AnalysisStatus               @default(PENDING)
   analysisStartedAt           DateTime?
   analysisCompletedAt         DateTime?
+
+  
+
   repositoryPlagiarismReports RepositoryPlagiarismReport[]
   
 }
@@ -202,6 +205,8 @@ model RepositoryPlagiarismReport {
   filesAnalyzedA       Int
   filesAnalyzedB       Int
   matchedFiles         Json
+
+  aiExplanation      Json?
 
   createdAt DateTime @default(now())
 

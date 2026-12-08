@@ -12,6 +12,14 @@ const API_URL = (
 
 const UPLOAD_ROOT = resolve(process.cwd(), "uploads");
 
+interface AIExplanation {
+    summary: string;
+    key_findings: string[];
+    risk_explanation: string;
+    recommendations: string[];
+    disclaimer: string;
+}
+
 interface RepositoryAnalysisResponse {
     repository_similarity: number;
     risk_level: string;
@@ -20,6 +28,27 @@ interface RepositoryAnalysisResponse {
         repository_b: number;
     };
     matched_files: unknown[];
+    ai_explanation: AIExplanation | null;
+    ai_explanation_error?: string | null;
+}
+
+function toAIExplanationJson(
+    result: RepositoryAnalysisResponse
+): Prisma.InputJsonObject {
+    const explanation = result.ai_explanation;
+
+    return {
+        ai_explanation: explanation
+            ? {
+                  summary: explanation.summary,
+                  key_findings: explanation.key_findings,
+                  risk_explanation: explanation.risk_explanation,
+                  recommendations: explanation.recommendations,
+                  disclaimer: explanation.disclaimer,
+              }
+            : null,
+        ai_explanation_error: result.ai_explanation_error ?? null,
+    };
 }
 
 async function analyzePair(
@@ -131,6 +160,7 @@ const worker = new Worker<AnalysisJob>(
 
                 const result = await analyzePair(fileA, fileB);
 
+
                 await prisma.repositoryPlagiarismReport.upsert({
                     where: {
                         submissionAId_submissionBId: {
@@ -151,6 +181,7 @@ const worker = new Worker<AnalysisJob>(
                             result.files_analyzed.repository_b,
                         matchedFiles:
                             result.matched_files as Prisma.InputJsonValue,
+                        aiExplanation: toAIExplanationJson(result),
                     },
                     update: {
                         repositorySimilarity:
@@ -162,9 +193,11 @@ const worker = new Worker<AnalysisJob>(
                             result.files_analyzed.repository_b,
                         matchedFiles:
                             result.matched_files as Prisma.InputJsonValue,
+                        aiExplanation: toAIExplanationJson(result),
                         createdAt: new Date(),
                     },
                 });
+
 
                 comparisons++;
 
