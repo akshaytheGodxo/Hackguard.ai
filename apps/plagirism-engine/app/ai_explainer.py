@@ -6,14 +6,7 @@ from groq import AsyncGroq
 from pydantic import BaseModel
 
 
-client = AsyncGroq(
-    api_key=os.environ.get("GROQ_API_KEY")
-)
-
-MODEL = os.getenv(
-    "GROQ_MODEL",
-    "openai/gpt-oss-20b"
-)
+MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
 
 
 class RepositoryExplanation(BaseModel):
@@ -24,29 +17,28 @@ class RepositoryExplanation(BaseModel):
     disclaimer: str
 
 
-async def explain_repository_analysis(
-    analysis: dict
-) -> dict:
+async def explain_repository_analysis(analysis: dict) -> dict:
+    api_key = os.getenv("GROQ_API_KEY")
 
-    if not os.environ.get("GROQ_API_KEY"):
+    if not api_key:
         raise RuntimeError("GROQ_API_KEY is not configured")
+
+    client = AsyncGroq(api_key=api_key)
 
     system_prompt = """
     You are HackGuard AI's repository analysis assistant.
 
-    Your task is to explain source-code similarity analysis
-    results to hackathon organizers.
+    Explain source-code similarity analysis results to hackathon organizers.
 
-    IMPORTANT RULES:
-
+    Rules:
     1. Never modify or invent similarity scores.
     2. Never invent matched files or evidence.
     3. Explain only information present in the supplied data.
     4. High similarity does not automatically prove plagiarism.
-    5. Mention that shared templates, libraries, or common
-       implementations can produce similarities.
+    5. Shared templates, libraries, and common implementations
+       can produce similarities.
     6. Recommend manual inspection where appropriate.
-    7. Use clear, professional and understandable language.
+    7. Use clear, professional language.
     8. Do not claim to have inspected source code yourself.
     """
 
@@ -55,15 +47,15 @@ async def explain_repository_analysis(
         messages=[
             {
                 "role": "system",
-                "content": system_prompt
+                "content": system_prompt,
             },
             {
                 "role": "user",
                 "content": (
                     "Explain this repository analysis:\n"
                     + json.dumps(analysis)
-                )
-            }
+                ),
+            },
         ],
         response_format={
             "type": "json_schema",
@@ -73,37 +65,31 @@ async def explain_repository_analysis(
                 "schema": {
                     "type": "object",
                     "properties": {
-                        "summary": {
-                            "type": "string"
-                        },
+                        "summary": {"type": "string"},
                         "key_findings": {
                             "type": "array",
-                            "items": {"type": "string"}
+                            "items": {"type": "string"},
                         },
-                        "risk_explanation": {
-                            "type": "string"
-                        },
+                        "risk_explanation": {"type": "string"},
                         "recommendations": {
                             "type": "array",
-                            "items": {"type": "string"}
+                            "items": {"type": "string"},
                         },
-                        "disclaimer": {
-                            "type": "string"
-                        }
+                        "disclaimer": {"type": "string"},
                     },
                     "required": [
                         "summary",
                         "key_findings",
                         "risk_explanation",
                         "recommendations",
-                        "disclaimer"
+                        "disclaimer",
                     ],
-                    "additionalProperties": False
-                }
-            }
+                    "additionalProperties": False,
+                },
+            },
         },
         temperature=0.3,
-        max_completion_tokens=1000
+        max_completion_tokens=1500,
     )
 
     content = response.choices[0].message.content
@@ -113,6 +99,4 @@ async def explain_repository_analysis(
 
     result = json.loads(content)
 
-    return RepositoryExplanation.model_validate(
-        result
-    ).model_dump()
+    return RepositoryExplanation.model_validate(result).model_dump()

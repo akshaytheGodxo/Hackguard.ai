@@ -1,6 +1,6 @@
 
 from fastapi import FastAPI, HTTPException, UploadFile, File
-
+from app.ai_explainer import explain_repository_analysis
 from app.detector import analyze_pair
 from app.schemas import (
     AnalyzeRequest,
@@ -65,6 +65,7 @@ def analyze_batch(request: BatchAnalyzeRequest):
     )
 
 
+
 @app.post("/analyze/repository")
 async def analyze_repository(
     repository_a: UploadFile = File(
@@ -104,7 +105,7 @@ async def analyze_repository(
     try:
         files_a = parse_repository_zip(zip_a)
         files_b = parse_repository_zip(zip_b)
-        
+
         comparison = compare_repositories(files_a, files_b)
 
     except ValueError as error:
@@ -122,23 +123,44 @@ async def analyze_repository(
     else:
         risk = "low"
 
-    return {
-        "message": "Repository analysis completed",
-        "repository_a": repository_a.filename,
-        "repository_b": repository_b.filename,
+    matched_files = [
+        {
+            "file_a": match.file_a,
+            "file_b": match.file_b,
+            "language": match.language,
+            "similarity": match.similarity,
+        }
+        for match in comparison.file_matches
+    ]
+
+    # Build the original analysis report.
+    analysis = {
         "repository_similarity": score,
         "risk_level": risk,
         "files_analyzed": {
             "repository_a": len(files_a),
             "repository_b": len(files_b),
         },
-        "matched_files": [
-            {
-                "file_a": match.file_a,
-                "file_b": match.file_b,
-                "language": match.language,
-                "similarity": match.similarity,
-            }
-            for match in comparison.file_matches
-        ],
+        "matched_files": matched_files,
+    }
+
+    # Generate AI explanation.
+    ai_explanation = None
+    ai_explanation_error = None
+
+    try:
+        ai_explanation = await explain_repository_analysis(analysis)
+
+    except Exception as error:
+        # AI failure must not break the actual plagiarism analysis.
+        print(f"AI explanation failed: {error}")
+        ai_explanation_error = "AI explanation is currently unavailable"
+
+    return {
+        "message": "Repository analysis completed",
+        "repository_a": repository_a.filename,
+        "repository_b": repository_b.filename,
+        **analysis,
+        "ai_explanation": ai_explanation,
+        "ai_explanation_error": ai_explanation_error,
     }
