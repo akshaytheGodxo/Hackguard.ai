@@ -165,7 +165,7 @@ export async function POST(request: Request) {
 
 
     const uploadResponse = await fetch(
-      `${process.env.PLAGIARISM_ENGINE_URL}/uploads/project`,
+      `${process.env.PLAGIARISM_ENGINE_URL}/upload/project`,
       {
         method: "POST",
         headers: {
