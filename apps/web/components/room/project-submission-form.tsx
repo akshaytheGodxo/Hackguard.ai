@@ -55,6 +55,8 @@ export function ProjectSubmissionForm({
       formData.set("projectZipFile", projectZipFile)
       formData.set("githubRepoUrl", githubRepoUrl)
 
+
+      
       const response = await fetch("/api/project-submissions", {
         method: "POST",
         body: formData,
@@ -70,9 +72,9 @@ export function ProjectSubmissionForm({
       if (!response.ok) {
         const message =
           typeof payload === "object" &&
-          payload !== null &&
-          "error" in payload &&
-          typeof payload.error === "string"
+            payload !== null &&
+            "error" in payload &&
+            typeof payload.error === "string"
             ? payload.error
             : "Project submission failed."
         throw new Error(message)

@@ -159,6 +159,11 @@ export async function POST(request: Request) {
       projectZipFile.name,
     )
 
+    console.log("Upload target:",
+      `${process.env.PLAGIARISM_ENGINE_URL}/upload/project`
+    )
+
+
     const uploadResponse = await fetch(
       `${process.env.PLAGIARISM_ENGINE_URL}/uploads/project`,
       {
