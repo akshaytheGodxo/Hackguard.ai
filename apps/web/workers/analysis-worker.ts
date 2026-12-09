@@ -40,12 +40,12 @@ function toAIExplanationJson(
     return {
         ai_explanation: explanation
             ? {
-                  summary: explanation.summary,
-                  key_findings: explanation.key_findings,
-                  risk_explanation: explanation.risk_explanation,
-                  recommendations: explanation.recommendations,
-                  disclaimer: explanation.disclaimer,
-              }
+                summary: explanation.summary,
+                key_findings: explanation.key_findings,
+                risk_explanation: explanation.risk_explanation,
+                recommendations: explanation.recommendations,
+                disclaimer: explanation.disclaimer,
+            }
             : null,
         ai_explanation_error: result.ai_explanation_error ?? null,
     };
@@ -157,7 +157,10 @@ const worker = new Worker<AnalysisJob>(
                 const fileB = getStoragePath(
                     submissionB.projectZipKey
                 );
-
+                console.log("Checking ZIP files:", {
+                    fileA,
+                    fileB,
+                });
                 const result = await analyzePair(fileA, fileB);
 
 

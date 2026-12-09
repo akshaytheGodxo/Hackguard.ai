@@ -1,5 +1,7 @@
-
-from fastapi import FastAPI, HTTPException, UploadFile, File
+import os
+import secrets
+from pathlib import Path
+from fastapi import FastAPI, HTTPException, UploadFile, File, Header
 from app.ai_explainer import explain_repository_analysis
 from app.detector import analyze_pair
 from app.schemas import (
@@ -24,6 +26,15 @@ app = FastAPI(
 MAX_UPLOAD_SIZE = 20 * 1024 * 1024  # 20 MB
 
 
+UPLOAD_ROOT = Path(
+    os.getenv("PROJECT_UPLOAD_DIR", "./uploads")
+).resolve()
+
+storage_dir = UPLOAD_ROOT / "project-submissions"
+storage_dir.mkdir(parents=True, exist_ok=True)
+
+
+
 @app.get("/health")
 def health_check():
     return {
@@ -31,6 +42,46 @@ def health_check():
         "service": "plagiarism-engine",
     }
 
+
+
+@app.post("/upload/project")
+async def upload_project(
+    file: UploadFile = File(...),
+    x_upload_secret: str = Header(...)
+):
+    expected_secret = os.getenv("PROJECT_UPLOAD_SECRET")
+
+    if not expected_secret or not secrets.compare_digest(
+        x_upload_secret, expected_secret
+    ):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+    if not file.filename or not file.filename.lower().endswith(".zip"):
+        raise HTTPException(status_code=400, detail="ZIP files only")
+
+    content = await file.read(50 * 1024 * 1024 + 1)
+
+    if not content or len(content) > 50 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Invalid ZIP size")
+
+    signature = content[:4]
+
+    if (
+        signature[:2] != b"PK"
+        or signature[2] not in (0x03, 0x05, 0x07)
+        or signature[3] not in (0x04, 0x06, 0x08)
+    ):
+        raise HTTPException(status_code=400, detail="Invalid ZIP archive")
+
+    filename = f"{secrets.token_hex(16)}.zip"
+
+    destination = storage_dir / filename
+    destination.write_bytes(content)
+
+    return {
+        "message": "Project uploaded successfully",
+        "projectZipKey": f"project-submissions/{filename}"
+    }
 
 @app.post("/analyze", response_model=AnalyzeResponse)
 def analyze(request: AnalyzeRequest):

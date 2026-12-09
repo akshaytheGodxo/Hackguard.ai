@@ -1,6 +1,3 @@
-import { randomUUID } from "node:crypto"
-import { mkdir, unlink, writeFile } from "node:fs/promises"
-import path from "node:path"
 import { NextResponse } from "next/server"
 import { getSession } from "@/lib/auth/session"
 import { prisma } from "@/lib/prisma"
@@ -154,49 +151,68 @@ export async function POST(request: Request) {
       )
     }
 
-    const fileName = `${randomUUID()}.zip`
-    const storageDirectory = path.join(process.cwd(), "uploads", "project-submissions")
-    const filePath = path.join(storageDirectory, fileName)
-    const projectZipKey = `project-submissions/${fileName}`
+    const uploadForm = new FormData()
 
-    await mkdir(storageDirectory, { recursive: true })
-    await writeFile(filePath, fileBuffer, { flag: "wx" })
+    uploadForm.append(
+      "file",
+      new Blob([fileBuffer], { type: "application/zip" }),
+      projectZipFile.name,
+    )
 
-    let projectSubmission
-    try {
-      projectSubmission = await prisma.$transaction(async (transaction) => {
-        await transaction.registration.update({
-          where: { id: registration.id },
-          data: { teamName: teamName.trim() },
-        })
+    const uploadResponse = await fetch(
+      `${process.env.PLAGIARISM_ENGINE_URL}/uploads/project`,
+      {
+        method: "POST",
+        headers: {
+          "x-upload-secret": process.env.PROJECT_UPLOAD_SECRET!,
+        },
+        body: uploadForm,
+        signal: AbortSignal.timeout(120_000),
+      },
+    )
 
-        const submission = await transaction.projectSubmission.create({
-          data: {
-            projectZipKey,
-            githubRepoUrl: githubRepoUrl.trim(),
-            teamLeaderEmail,
-            teamName: teamName.trim(),
-            hackathonId,
-            registrationId: registration.id,
-          },
-          select: { id: true, submittedAt: true },
-        })
-
-        await transaction.hackathon.update({
-          where: { id: hackathonId },
-          data: { submissions: { increment: 1 } },
-        })
-
-        return submission
-      })
-    } catch (error) {
-      try {
-        await unlink(filePath)
-      } catch (cleanupError) {
-        console.error("Failed to remove ZIP file after submission failure:", cleanupError)
-      }
-      throw error
+    if (!uploadResponse.ok) {
+      const error = await uploadResponse.text()
+      console.error("Local upload failed:", error)
+      throw new Error("Failed to upload ZIP to local storage")
     }
+
+    const uploadResult = await uploadResponse.json()
+
+    const projectZipKey = uploadResult.projectZipKey
+
+    if (
+      typeof projectZipKey !== "string" ||
+      !projectZipKey.startsWith("project-submissions/")
+    ) {
+      throw new Error("Invalid project storage key returned by local server")
+    }
+
+    const projectSubmission = await prisma.$transaction(async (transaction) => {
+      await transaction.registration.update({
+        where: { id: registration.id },
+        data: { teamName: teamName.trim() },
+      })
+
+      const submission = await transaction.projectSubmission.create({
+        data: {
+          projectZipKey,
+          githubRepoUrl: githubRepoUrl.trim(),
+          teamLeaderEmail,
+          teamName: teamName.trim(),
+          hackathonId,
+          registrationId: registration.id,
+        },
+        select: { id: true, submittedAt: true },
+      })
+
+      await transaction.hackathon.update({
+        where: { id: hackathonId },
+        data: { submissions: { increment: 1 } },
+      })
+
+      return submission
+    })
 
     return NextResponse.json(
       { message: "Project submitted successfully.", submission: projectSubmission },
